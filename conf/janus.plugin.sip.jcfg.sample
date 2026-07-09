@@ -52,6 +52,14 @@ general: {
 	# engine (default 32000 milliseconds)
 	sip_timer_t1x64 = 32000
 
+	# By default the SIP stack binds to a random (ephemeral) local port for
+	# signaling. If you need a fixed/known source port (e.g. so that an upstream
+	# SIP trunk or firewall can whitelist it), set 'sip_port' to the desired
+	# value. Note that a fixed port means only a single Sofia stack (and so a
+	# single concurrent SIP session) can bind at a time, so this is only
+	# suitable for single-endpoint/trunk scenarios, not many local users.
+	#sip_port = 5060
+
 	#admin_key = "supersecret"		# If set, management requests (e.g.,
 									# creating, listing and destroying RTP
 									# forwarders) only work if this key

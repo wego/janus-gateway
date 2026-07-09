@@ -1142,6 +1142,7 @@ static int dscp_video_rtp = 0;
 static char *sips_certs_dir = NULL;
 #define JANUS_DEFAULT_SIP_TIMER_T1X64 32000
 static int sip_timer_t1x64 = JANUS_DEFAULT_SIP_TIMER_T1X64;
+static uint16_t sip_port = 0;	/* Fixed local SIP signaling port; 0 (default) = random ephemeral port */
 static uint16_t dtmf_keys[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#', 'A', 'B', 'C', 'D'};
 
 static gboolean query_contact_header = FALSE;
@@ -2319,6 +2320,16 @@ int janus_sip_init(janus_callbacks *callback, const char *config_path) {
 			sip_timer_t1x64 = JANUS_DEFAULT_SIP_TIMER_T1X64;
 		} else {
 			JANUS_LOG(LOG_VERB, "SIP Timer T1X64 set to %d milliseconds\n", sip_timer_t1x64);
+		}
+
+		item = janus_config_get(config, config_general, janus_config_type_item, "sip_port");
+		if(item && item->value) {
+			if(janus_string_to_uint16(item->value, &sip_port) < 0) {
+				JANUS_LOG(LOG_WARN, "Invalid SIP port value: %s (falling back to random port)\n", item->value);
+				sip_port = 0;
+			} else if(sip_port > 0) {
+				JANUS_LOG(LOG_VERB, "SIP local signaling port fixed to %u\n", sip_port);
+			}
 		}
 
 		item = janus_config_get(config, config_general, janus_config_type_item, "register_ttl");
@@ -8566,11 +8577,17 @@ gpointer janus_sip_sofia_thread(gpointer user_data) {
 	char sips_url[128];
 	char *ipv6;
 	ipv6 = strstr(local_ip, ":");
-	if(session->account.force_tcp)
-		g_snprintf(sip_url, sizeof(sip_url), "sip:%s%s%s:*;transport=tcp", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "");
+	/* Bind to a fixed local port if one was configured, otherwise let Sofia pick a random one (:*) */
+	char port_str[8];
+	if(sip_port > 0)
+		g_snprintf(port_str, sizeof(port_str), "%u", sip_port);
 	else
-		g_snprintf(sip_url, sizeof(sip_url), "sip:%s%s%s:*;transport=udp", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "");
-	g_snprintf(sips_url, sizeof(sips_url), "sips:%s%s%s:*;transport=tls", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "");
+		g_snprintf(port_str, sizeof(port_str), "*");
+	if(session->account.force_tcp)
+		g_snprintf(sip_url, sizeof(sip_url), "sip:%s%s%s:%s;transport=tcp", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "", port_str);
+	else
+		g_snprintf(sip_url, sizeof(sip_url), "sip:%s%s%s:%s;transport=udp", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "", port_str);
+	g_snprintf(sips_url, sizeof(sips_url), "sips:%s%s%s:%s;transport=tls", ipv6 ? "[" : "", local_ip, ipv6 ? "]" : "", port_str);
 	char outbound_options[256] = "use-rport no-validate";
 	if(keepalive_interval > 0)
 		janus_strlcat(outbound_options, " options-keepalive", sizeof(outbound_options));
